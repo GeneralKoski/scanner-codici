@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Scanner codici</string>
+    <string name="tile_label">Codici a barre</string>
+</resources>
