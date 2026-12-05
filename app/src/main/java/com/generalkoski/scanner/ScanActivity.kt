@@ -39,6 +39,8 @@ class ScanActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // back from the browser: the code just opened stays ignored while it is still in frame
+        lastSeenAt = SystemClock.elapsedRealtime()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera.resume()
     }
 
@@ -59,7 +61,6 @@ class ScanActivity : Activity() {
     private fun showResult(result: BarcodeResult) {
         val value = result.text
         dialogOpen = true
-        var linkOpened = false
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (result.barcodeFormat == BarcodeFormat.QR_CODE) "QR code" else "Codice a barre")
             .setMessage(value)
@@ -67,10 +68,9 @@ class ScanActivity : Activity() {
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("codice", value))
             }
             .setNegativeButton("Chiudi", null)
-            .setOnDismissListener { if (linkOpened) finish() else dialogOpen = false }
+            .setOnDismissListener { dialogOpen = false }
         if (isLink(value)) {
             dialog.setNeutralButton("Apri link") { _, _ ->
-                linkOpened = true
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value.trim()).normalizeScheme()))
             }
         }
