@@ -15,7 +15,10 @@ fun isLink(value: String) = value.trim().lowercase().let { it.startsWith("http:/
 class ScanActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState != null) return
+        if (savedInstanceState == null) scan()
+    }
+
+    private fun scan() {
         GmsBarcodeScanning.getClient(this).startScan()
             .addOnSuccessListener { showResult(it) }
             .addOnCanceledListener { finish() }
@@ -24,6 +27,7 @@ class ScanActivity : Activity() {
 
     private fun showResult(barcode: Barcode) {
         val value = barcode.rawValue ?: barcode.displayValue.orEmpty()
+        var linkOpened = false
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (barcode.format == Barcode.FORMAT_QR_CODE) "QR code" else "Codice a barre")
             .setMessage(value)
@@ -31,9 +35,10 @@ class ScanActivity : Activity() {
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("codice", value))
             }
             .setNegativeButton("Chiudi", null)
-            .setOnDismissListener { finish() }
+            .setOnDismissListener { if (linkOpened) finish() else scan() }
         if (isLink(value)) {
             dialog.setNeutralButton("Apri link") { _, _ ->
+                linkOpened = true
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value.trim()).normalizeScheme()))
             }
         }
