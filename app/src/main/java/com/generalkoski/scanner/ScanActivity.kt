@@ -1,41 +1,73 @@
 package com.generalkoski.scanner
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import android.os.SystemClock
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.BarcodeResult
+import com.journeyapps.barcodescanner.DecoratedBarcodeView
 
 fun isLink(value: String) = value.trim().lowercase().let { it.startsWith("http://") || it.startsWith("https://") }
 
 class ScanActivity : Activity() {
+    private lateinit var camera: DecoratedBarcodeView
+    private var dialogOpen = false
+    private var lastValue: String? = null
+    private var lastSeenAt = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) scan()
+        camera = DecoratedBarcodeView(this)
+        camera.setStatusText("Inquadra un codice a barre o un QR")
+        camera.decodeContinuous { onBarcode(it) }
+        setContentView(camera)
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 0)
+        }
     }
 
-    private fun scan() {
-        GmsBarcodeScanning.getClient(this).startScan()
-            .addOnSuccessListener { showResult(it) }
-            .addOnCanceledListener { finish() }
-            .addOnFailureListener { finish() }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) camera.resume() else finish()
     }
 
-    private fun showResult(barcode: Barcode) {
-        val value = barcode.rawValue ?: barcode.displayValue.orEmpty()
+    override fun onResume() {
+        super.onResume()
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera.resume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        camera.pause()
+    }
+
+    private fun onBarcode(result: BarcodeResult) {
+        val now = SystemClock.elapsedRealtime()
+        // the same code pops up again only after it has not been read for 1.5s (left the frame)
+        val repeated = result.text == lastValue && now - lastSeenAt < 1500
+        lastValue = result.text
+        lastSeenAt = now
+        if (!dialogOpen && !repeated) showResult(result)
+    }
+
+    private fun showResult(result: BarcodeResult) {
+        val value = result.text
+        dialogOpen = true
         var linkOpened = false
         val dialog = AlertDialog.Builder(this)
-            .setTitle(if (barcode.format == Barcode.FORMAT_QR_CODE) "QR code" else "Codice a barre")
+            .setTitle(if (result.barcodeFormat == BarcodeFormat.QR_CODE) "QR code" else "Codice a barre")
             .setMessage(value)
             .setPositiveButton("Copia") { _, _ ->
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("codice", value))
             }
             .setNegativeButton("Chiudi", null)
-            .setOnDismissListener { if (linkOpened) finish() else scan() }
+            .setOnDismissListener { if (linkOpened) finish() else dialogOpen = false }
         if (isLink(value)) {
             dialog.setNeutralButton("Apri link") { _, _ ->
                 linkOpened = true
